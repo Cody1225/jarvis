@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S — Basketball Interface</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Share Tech Mono',monospace;color:#00d4ff}
+#app{position:relative;width:100vw;height:100vh}
+#webcam{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0.4}
+#game-canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#start-overlay{position:absolute;inset:0;background:rgba(0,0,10,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;z-index:30}
+.start-logo{font-family:'Orbitron',sans-serif;font-size:52px;font-weight:900;letter-spacing:14px;color:#00d4ff;text-shadow:0 0 60px #00d4ff,0 0 120px #00d4ff44}
+.start-sub{font-size:11px;letter-spacing:6px;color:#00d4ff55}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;max-width:420px}
+.rule-card{border:1px solid #00d4ff22;padding:12px 16px;font-size:10px;letter-spacing:2px;line-height:1.7}
+.rule-card b{color:#00ffaa;display:block;margin-bottom:4px;font-size:9px;letter-spacing:3px}
+#start-btn{background:transparent;border:1px solid #00d4ff;color:#00d4ff;font-family:'Orbitron',sans-serif;font-size:12px;letter-spacing:6px;padding:14px 44px;cursor:pointer;transition:all .3s;margin-top:8px}
+#start-btn:hover{background:#00d4ff15;box-shadow:0 0 40px #00d4ff44}
+
+.hud{position:absolute;pointer-events:none;z-index:20}
+#hud-tl{top:20px;left:20px}
+#hud-tr{top:20px;right:20px;text-align:right}
+#hud-bc{bottom:20px;left:50%;transform:translateX(-50%);text-align:center}
+.htitle{font-family:'Orbitron',sans-serif;font-size:22px;font-weight:900;letter-spacing:8px;text-shadow:0 0 15px #00d4ff88}
+.hsub{font-size:9px;letter-spacing:4px;color:#00d4ff44;margin-top:2px}
+.hlabel{font-size:9px;letter-spacing:3px;color:#00d4ff44;margin-top:10px;margin-bottom:3px}
+.hval{font-size:14px;letter-spacing:3px;color:#00d4ffcc}
+.hval.big{font-family:'Orbitron',sans-serif;font-size:36px;font-weight:700;color:#00ffaa;text-shadow:0 0 20px #00ffaa88}
+.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff4444;margin-right:6px}
+.status-dot.on{background:#00ff88;animation:blink 1.5s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.corner{position:absolute;width:18px;height:18px;border-color:#00d4ff33;border-style:solid;pointer-events:none;z-index:15}
+.corner.tl{top:10px;left:10px;border-width:1px 0 0 1px}
+.corner.tr{top:10px;right:10px;border-width:1px 1px 0 0}
+.corner.bl{bottom:10px;left:10px;border-width:0 0 1px 1px}
+.corner.br{bottom:10px;right:10px;border-width:0 1px 1px 0}
+.scanline{position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#00d4ff18,transparent);animation:scan 5s linear infinite;pointer-events:none;z-index:5}
+@keyframes scan{0%{top:0}100%{top:100%}}
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(0,212,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,.025) 1px,transparent 1px);background-size:50px 50px;pointer-events:none;z-index:1}
+
+#score-flash{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);font-family:'Orbitron',sans-serif;font-size:64px;font-weight:900;color:#00ffaa;text-shadow:0 0 40px #00ffaa;pointer-events:none;z-index:25;opacity:0;transition:opacity .3s}
+#msg{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:4px;color:#00d4ff88;pointer-events:none;z-index:20;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="grid-bg"></div>
+  <div class="scanline"></div>
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+
+  <video id="webcam" autoplay playsinline muted></video>
+  <canvas id="game-canvas"></canvas>
+
+  <div class="hud" id="hud-tl">
+    <div class="htitle">J.A.R.V.I.S</div>
+    <div class="hsub">BASKETBALL INTERFACE</div>
+    <div class="hlabel">System</div>
+    <div class="hval"><span class="status-dot" id="sdot"></span><span id="stext">OFFLINE</span></div>
+    <div class="hlabel">Hand</div>
+    <div class="hval" id="hhand">—</div>
+    <div class="hlabel">State</div>
+    <div class="hval" id="hstate">—</div>
+  </div>
+
+  <div class="hud" id="hud-tr">
+    <div class="hlabel">Score</div>
+    <div class="hval big" id="hscore">0</div>
+    <div class="hlabel">Streak</div>
+    <div class="hval" id="hstreak">—</div>
+    <div class="hlabel">Best</div>
+    <div class="hval" id="hbest">0</div>
+    <div class="hlabel">Shots</div>
+    <div class="hval" id="hshots">0</div>
+  </div>
+
+  <div class="hud" id="hud-bc">
+    <div class="hval" id="htip" style="font-size:10px;letter-spacing:3px;color:#00d4ff55">握拳抓球 → 張開手投出</div>
+  </div>
+
+  <div id="score-flash">+3</div>
+  <div id="msg"></div>
+
+  <div id="start-overlay">
+    <div class="start-logo">J.A.R.V.I.S</div>
+    <div class="start-sub">HOLOGRAPHIC BASKETBALL SYSTEM</div>
+    <div class="rules">
+      <div class="rule-card"><b>✊ GRAB</b>手掌靠近球並握拳抓住</div>
+      <div class="rule-card"><b>✋ THROW</b>移動手後張開放手投出</div>
+      <div class="rule-card"><b>🏀 SCORE</b>球進籃框得分，連續進球有加成</div>
+      <div class="rule-card"><b>⚡ COMBO</b>連續得分 streak × 1 加分</div>
+    </div>
+    <button id="start-btn">INITIALIZE SYSTEM</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+const video = document.getElementById('webcam');
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Game State ──────────────────────────────────────────
+const G = {
+  score: 0, best: 0, streak: 0, shots: 0,
+  ball: null,
+  hoop: null,
+  hand: null,
+  holding: false,
+  throwing: false,
+  phase: 'idle', // idle | held | thrown
+  prevPalmPos: null,
+  throwVel: { x: 0, y: 0 },
+};
+
+const BALL_R = 32;
+const HOOP_W = 90;
+const HOOP_H = 10;
+
+function spawnBall() {
+  const cx = canvas.width / 2 + (Math.random() - 0.5) * canvas.width * 0.4;
+  const cy = canvas.height * 0.62 + (Math.random() - 0.5) * 80;
+  G.ball = { x: cx, y: cy, vx: 0, vy: 0, r: BALL_R, grabbed: false, active: true, scored: false, trail: [] };
+}
+
+function spawnHoop() {
+  const margin = 120;
+  // Alternate sides
+  const side = Math.random() > 0.5 ? 1 : -1;
+  const x = canvas.width / 2 + side * (canvas.width * 0.28 + Math.random() * 60);
+  const y = canvas.height * 0.22 + Math.random() * canvas.height * 0.2;
+  G.hoop = { x, y, w: HOOP_W, h: HOOP_H, scored: false, flash: 0, moveDir: side * -0.4, moveAmp: 40, moveT: Math.random() * Math.PI * 2 };
+}
+
+spawnBall();
+spawnHoop();
+
+// ── Physics ──────────────────────────────────────────────
+const GRAVITY = 0.45;
+const DAMPING = 0.985;
+
+function updatePhysics() {
+  const b = G.ball;
+  if (!b || !b.active) return;
+  if (G.phase === 'thrown') {
+    b.vy += GRAVITY;
+    b.vx *= DAMPING;
+    b.x += b.vx;
+    b.y += b.vy;
+
+    // Trail
+    b.trail.push({ x: b.x, y: b.y, t: 1 });
+    if (b.trail.length > 18) b.trail.shift();
+
+    // Check score
+    const h = G.hoop;
+    if (!b.scored) {
+      const inX = Math.abs(b.x - h.x) < h.w / 2 - 10;
+      const inY = Math.abs(b.y - h.y) < 28;
+      if (inX && inY && b.vy > 0) {
+        // SCORE!
+        b.scored = true;
+        G.streak++;
+        const pts = 1 + Math.floor(G.streak / 2);
+        G.score += pts;
+        if (G.score > G.best) G.best = G.score;
+        G.shots++;
+        h.flash = 1;
+        updateHUD();
+        showScoreFlash(pts);
+        showMsg(G.streak >= 3 ? `🔥 ${G.streak} COMBO!` : '✅ SCORE!');
+        setTimeout(() => { spawnBall(); spawnHoop(); G.phase = 'idle'; }, 900);
+        return;
+      }
+    }
+
+    // Out of bounds
+    if (b.y > canvas.height + 100 || b.x < -200 || b.x > canvas.width + 200) {
+      G.streak = 0;
+      G.shots++;
+      updateHUD();
+      showMsg('❌ MISS');
+      setTimeout(() => { spawnBall(); G.phase = 'idle'; }, 500);
+    }
+  }
+
+  // Hoop movement
+  if (G.hoop) {
+    G.hoop.moveT += 0.012;
+    G.hoop.y += Math.sin(G.hoop.moveT) * 0.3;
+    if (G.hoop.flash > 0) G.hoop.flash -= 0.03;
+  }
+}
+
+// ── Drawing ──────────────────────────────────────────────
+function drawBall(b) {
+  if (!b || !b.active) return;
+
+  // Trail
+  b.trail.forEach((pt, i) => {
+    const a = (i / b.trail.length) * 0.35;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, b.r * (i / b.trail.length) * 0.6, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,140,0,${a})`;
+    ctx.fill();
+  });
+
+  // Glow
+  const grd = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, 2, b.x, b.y, b.r * 1.4);
+  grd.addColorStop(0, 'rgba(255,180,80,0.25)');
+  grd.addColorStop(1, 'rgba(255,100,0,0)');
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r * 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = grd;
+  ctx.fill();
+
+  // Ball body
+  const ballGrd = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1, b.x, b.y, b.r);
+  ballGrd.addColorStop(0, '#ff9a2e');
+  ballGrd.addColorStop(0.5, '#e06010');
+  ballGrd.addColorStop(1, '#7a2800');
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.fillStyle = ballGrd;
+  ctx.fill();
+
+  // Ball lines
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 2;
+  // Vertical seam
+  ctx.beginPath();
+  ctx.moveTo(b.x, b.y - b.r);
+  ctx.lineTo(b.x, b.y + b.r);
+  ctx.stroke();
+  // Horizontal seam
+  ctx.beginPath();
+  ctx.moveTo(b.x - b.r, b.y);
+  ctx.lineTo(b.x + b.r, b.y);
+  ctx.stroke();
+  // Curved seams
+  ctx.beginPath();
+  ctx.arc(b.x - b.r * 0.5, b.y, b.r * 0.85, -0.7, 0.7);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(b.x + b.r * 0.5, b.y, b.r * 0.85, Math.PI - 0.7, Math.PI + 0.7);
+  ctx.stroke();
+  ctx.restore();
+
+  // Shine
+  ctx.beginPath();
+  ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.35, b.r * 0.22, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,200,0.28)';
+  ctx.fill();
+
+  // Grabbed ring
+  if (G.phase === 'held') {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r + 8, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,255,150,0.7)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function drawHoop(h) {
+  if (!h) return;
+  const flash = h.flash;
+  const glowColor = flash > 0 ? `rgba(0,255,150,${flash * 0.8})` : 'rgba(0,212,255,0.15)';
+  const rimColor = flash > 0 ? `rgba(0,255,150,${0.4 + flash * 0.6})` : 'rgba(0,212,255,0.5)';
+
+  // Backboard
+  ctx.strokeStyle = 'rgba(0,212,255,0.2)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(h.x - 14, h.y - 60, 28, 55);
+  ctx.fillStyle = 'rgba(0,212,255,0.04)';
+  ctx.fillRect(h.x - 14, h.y - 60, 28, 55);
+
+  // Pole
+  ctx.strokeStyle = 'rgba(0,212,255,0.25)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(h.x, h.y - 60);
+  ctx.lineTo(h.x, h.y + 80);
+  ctx.stroke();
+
+  // Net strings
+  ctx.strokeStyle = `rgba(0,212,255,0.2)`;
+  ctx.lineWidth = 1;
+  const netTop = h.y + h.h;
+  const netBot = netTop + 45;
+  const halfW = h.w / 2 - 4;
+  const botHalfW = 18;
+  for (let i = 0; i <= 6; i++) {
+    const tx = h.x - halfW + (i / 6) * halfW * 2;
+    const bx = h.x - botHalfW + (i / 6) * botHalfW * 2;
+    ctx.beginPath();
+    ctx.moveTo(tx, netTop);
+    ctx.lineTo(bx, netBot);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 4; i++) {
+    const t = i / 3;
+    const ny = netTop + t * (netBot - netTop);
+    const nw = halfW * (1 - t) + botHalfW * t;
+    ctx.beginPath();
+    ctx.moveTo(h.x - nw, ny);
+    ctx.lineTo(h.x + nw, ny);
+    ctx.stroke();
+  }
+
+  // Rim glow
+  if (flash > 0) {
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = `rgba(0,255,150,${flash})`;
+  }
+
+  // Left rim
+  ctx.beginPath();
+  ctx.arc(h.x - h.w / 2, h.y, 6, 0, Math.PI * 2);
+  ctx.fillStyle = rimColor;
+  ctx.fill();
+  // Right rim
+  ctx.beginPath();
+  ctx.arc(h.x + h.w / 2, h.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+  // Rim bar
+  ctx.beginPath();
+  ctx.moveTo(h.x - h.w / 2, h.y);
+  ctx.lineTo(h.x + h.w / 2, h.y);
+  ctx.strokeStyle = rimColor;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = 'transparent';
+
+  // HUD target lines
+  ctx.setLineDash([4, 6]);
+  ctx.strokeStyle = 'rgba(0,212,255,0.12)';
+  ctx.lineWidth = 1;
+  if (G.ball) {
+    ctx.beginPath();
+    ctx.moveTo(G.ball.x, G.ball.y);
+    ctx.lineTo(h.x, h.y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Range indicator ring
+  ctx.beginPath();
+  ctx.arc(h.x, h.y, h.w * 0.6, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(0,212,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawHand(landmarks) {
+  if (!landmarks) return;
+  const w = canvas.width, h = canvas.height;
+
+  const connections = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],
+    [0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],
+    [5,9],[9,13],[13,17]
+  ];
+
+  // Bones
+  ctx.strokeStyle = G.phase === 'held' ? 'rgba(0,255,150,0.55)' : 'rgba(0,212,255,0.45)';
+  ctx.lineWidth = 1.5;
+  connections.forEach(([a, b]) => {
+    const pa = landmarks[a], pb = landmarks[b];
+    ctx.beginPath();
+    ctx.moveTo((1 - pa.x) * w, pa.y * h);
+    ctx.lineTo((1 - pb.x) * w, pb.y * h);
+    ctx.stroke();
+  });
+
+  // Joints
+  landmarks.forEach((lm, i) => {
+    const x = (1 - lm.x) * w, y = lm.y * h;
+    const isTip = [4, 8, 12, 16, 20].includes(i);
+    ctx.beginPath();
+    ctx.arc(x, y, isTip ? 5 : 3, 0, Math.PI * 2);
+    ctx.fillStyle = G.phase === 'held'
+      ? (isTip ? 'rgba(0,255,150,0.9)' : 'rgba(0,255,150,0.6)')
+      : (isTip ? 'rgba(0,255,220,0.9)' : 'rgba(0,212,255,0.6)');
+    ctx.fill();
+  });
+}
+
+function drawHUD() {
+  // Target crosshair on hoop
+  if (G.hoop) {
+    const h = G.hoop;
+    const s = 14;
+    ctx.strokeStyle = 'rgba(0,212,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(h.x - s, h.y); ctx.lineTo(h.x + s, h.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(h.x, h.y - s); ctx.lineTo(h.x, h.y + s); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, s * 0.7, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,212,255,0.2)';
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = 'rgba(0,212,255,0.5)';
+    ctx.font = '9px Share Tech Mono';
+    ctx.letterSpacing = '2px';
+    ctx.fillText('TARGET', h.x + HOOP_W / 2 + 10, h.y - 8);
+  }
+
+  // Grab indicator on ball
+  if (G.ball && G.phase === 'idle') {
+    const b = G.ball;
+    ctx.fillStyle = 'rgba(0,212,255,0.5)';
+    ctx.font = '9px Share Tech Mono';
+    ctx.textAlign = 'center';
+    ctx.fillText('GRAB', b.x, b.y + b.r + 18);
+    ctx.textAlign = 'left';
+  }
+}
+
+// ── Gesture Detection ──────────────────────────────────
+function getPalmCenter(lm) {
+  const ids = [0, 1, 5, 9, 13, 17];
+  let x = 0, y = 0;
+  ids.forEach(i => { x += lm[i].x; y += lm[i].y; });
+  return { x: x / ids.length, y: y / ids.length };
+}
+
+function isFist(lm) {
+  const tips = [8, 12, 16, 20], pips = [6, 10, 14, 18];
+  let curled = 0;
+  tips.forEach((tip, i) => { if (lm[tip].y > lm[pips[i]].y) curled++; });
+  return curled >= 3;
+}
+
+function palmScreenPos(lm) {
+  const p = getPalmCenter(lm);
+  return { x: (1 - p.x) * canvas.width, y: p.y * canvas.height };
+}
+
+// ── Hand Result Handler ───────────────────────────────
+let prevPalmSX = null, prevPalmSY = null;
+const GRAB_DIST = 70;
+
+function onResults(results) {
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+    G.hand = null;
+    document.getElementById('hhand').textContent = 'NOT DETECTED';
+    if (G.phase === 'held') {
+      // Drop ball
+      G.phase = 'thrown';
+      G.ball.vx = G.throwVel.x;
+      G.ball.vy = G.throwVel.y;
+    }
+    prevPalmSX = null; prevPalmSY = null;
+    return;
+  }
+
+  const lm = results.multiHandLandmarks[0];
+  G.hand = lm;
+  document.getElementById('hhand').textContent = 'DETECTED';
+  document.getElementById('sdot').classList.add('on');
+  document.getElementById('stext').textContent = 'ONLINE';
+
+  const palm = palmScreenPos(lm);
+  const fist = isFist(lm);
+
+  // Compute velocity from palm movement
+  if (prevPalmSX !== null) {
+    const dvx = (palm.x - prevPalmSX) * 0.7;
+    const dvy = (palm.y - prevPalmSY) * 0.7;
+    G.throwVel.x = G.throwVel.x * 0.6 + dvx * 0.4;
+    G.throwVel.y = G.throwVel.y * 0.6 + dvy * 0.4;
+  }
+  prevPalmSX = palm.x;
+  prevPalmSY = palm.y;
+
+  const b = G.ball;
+
+  if (G.phase === 'idle' && b && b.active) {
+    const dist = Math.hypot(palm.x - b.x, palm.y - b.y);
+    if (dist < GRAB_DIST + b.r && fist) {
+      G.phase = 'held';
+      G.throwVel = { x: 0, y: 0 };
+      showMsg('✊ GRABBED — 移動手後張開投出！');
+      document.getElementById('htip').textContent = '張開手掌以投出球';
+    }
+  } else if (G.phase === 'held') {
+    // Move ball with hand
+    b.x = palm.x;
+    b.y = palm.y;
+
+    if (!fist) {
+      // Throw!
+      G.phase = 'thrown';
+      b.vx = G.throwVel.x * 1.1;
+      b.vy = G.throwVel.y * 1.1;
+      showMsg('🏀 SHOT FIRED!');
+      document.getElementById('htip').textContent = '握拳抓球 → 張開手投出';
+    }
+  }
+
+  // Update state label
+  document.getElementById('hstate').textContent =
+    G.phase === 'held' ? 'HOLDING' :
+    G.phase === 'thrown' ? 'TRACKING' :
+    fist ? 'FIST' : 'OPEN';
+}
+
+// ── Score Flash ───────────────────────────────────────
+function showScoreFlash(pts) {
+  const el = document.getElementById('score-flash');
+  el.textContent = '+' + pts;
+  el.style.opacity = '1';
+  el.style.transform = 'translate(-50%,-50%) scale(1.2)';
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translate(-50%,-50%) scale(1)';
+  }, 800);
+}
+let msgTimer = null;
+function showMsg(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => el.textContent = '', 2000);
+}
+function updateHUD() {
+  document.getElementById('hscore').textContent = G.score;
+  document.getElementById('hstreak').textContent = G.streak > 0 ? `🔥 x${G.streak}` : '—';
+  document.getElementById('hbest').textContent = G.best;
+  document.getElementById('hshots').textContent = G.shots;
+  document.getElementById('htip').textContent = '握拳抓球 → 張開手投出';
+}
+
+// ── Main Loop ─────────────────────────────────────────
+let bgParticles = Array.from({ length: 60 }, () => ({
+  x: Math.random() * 2000, y: Math.random() * 1200,
+  r: Math.random() * 1.2 + 0.3,
+  vx: (Math.random() - 0.5) * 0.15,
+  vy: (Math.random() - 0.5) * 0.15,
+  a: Math.random() * 0.4 + 0.1
+}));
+
+function drawBgParticles() {
+  bgParticles.forEach(p => {
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0) p.x = canvas.width;
+    if (p.x > canvas.width) p.x = 0;
+    if (p.y < 0) p.y = canvas.height;
+    if (p.y > canvas.height) p.y = 0;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(0,212,255,${p.a})`;
+    ctx.fill();
+  });
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawBgParticles();
+  updatePhysics();
+  drawHoop(G.hoop);
+  drawBall(G.ball);
+  if (G.hand) drawHand(G.hand);
+  drawHUD();
+}
+loop();
+
+// ── Start ─────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: 'user' } });
+    video.srcObject = stream;
+
+    const overlay = document.getElementById('start-overlay');
+    overlay.style.transition = 'opacity .6s';
+    overlay.style.opacity = '0';
+    setTimeout(() => overlay.style.display = 'none', 600);
+
+    document.getElementById('stext').textContent = 'LOADING...';
+
+    const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.75, minTrackingConfidence: 0.65 });
+    hands.onResults(onResults);
+
+    const cam = new Camera(video, {
+      onFrame: async () => { await hands.send({ image: video }); },
+      width: 1280, height: 720
+    });
+    cam.start();
+    showMsg('系統就緒！握拳靠近球以抓取');
+  } catch (e) {
+    document.getElementById('start-btn').textContent = '鏡頭存取失敗';
+    document.getElementById('start-btn').style.borderColor = '#ff4444';
+    document.getElementById('start-btn').style.color = '#ff4444';
+  }
+});
+</script>
+</body>
+</html>
