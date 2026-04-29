@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S — Hand Interface</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    color: #00d4ff;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #app {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #webcam {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0.18;
+    transform: scaleX(-1);
+    display: none;
+  }
+
+  #canvas3d {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+
+  #overlay-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+
+  .hud {
+    position: absolute;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #hud-top-left {
+    top: 24px; left: 24px;
+  }
+
+  #hud-top-right {
+    top: 24px; right: 24px;
+    text-align: right;
+  }
+
+  #hud-bottom-left {
+    bottom: 24px; left: 24px;
+  }
+
+  #hud-bottom-right {
+    bottom: 24px; right: 24px;
+    text-align: right;
+  }
+
+  .title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: #00d4ff;
+    text-shadow: 0 0 20px #00d4ff88;
+    line-height: 1;
+  }
+
+  .subtitle {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: #00d4ff66;
+    margin-top: 4px;
+  }
+
+  .hud-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: #00d4ff44;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .hud-value {
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: #00d4ffcc;
+  }
+
+  .hud-block {
+    margin-bottom: 16px;
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #00ff88;
+    margin-right: 6px;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  .status-dot.inactive {
+    background: #ff4444;
+    animation: none;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .corner-bracket {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-color: #00d4ff44;
+    border-style: solid;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .corner-bracket.tl { top: 12px; left: 12px; border-width: 1px 0 0 1px; }
+  .corner-bracket.tr { top: 12px; right: 12px; border-width: 1px 1px 0 0; }
+  .corner-bracket.bl { bottom: 12px; left: 12px; border-width: 0 0 1px 1px; }
+  .corner-bracket.br { bottom: 12px; right: 12px; border-width: 0 1px 1px 0; }
+
+  .scanline {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #00d4ff22, transparent);
+    animation: scan 4s linear infinite;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  @keyframes scan {
+    0% { top: 0; opacity: 1; }
+    100% { top: 100%; opacity: 0.3; }
+  }
+
+  #start-btn {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 20;
+    background: transparent;
+    border: 1px solid #00d4ff88;
+    color: #00d4ff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 6px;
+    padding: 16px 40px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.3s;
+    pointer-events: all;
+  }
+
+  #start-btn:hover {
+    background: #00d4ff11;
+    border-color: #00d4ff;
+    box-shadow: 0 0 30px #00d4ff44;
+  }
+
+  #start-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    background: rgba(0,0,0,0.85);
+  }
+
+  .start-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 42px;
+    font-weight: 900;
+    letter-spacing: 12px;
+    color: #00d4ff;
+    text-shadow: 0 0 40px #00d4ff;
+  }
+
+  .start-sub {
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: #00d4ff66;
+  }
+
+  .gesture-info {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    text-align: left;
+    max-width: 400px;
+  }
+
+  .gesture-item {
+    border: 1px solid #00d4ff22;
+    padding: 10px 14px;
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+
+  .gesture-item .g-label {
+    color: #00d4ff88;
+    font-size: 9px;
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+  }
+
+  .gesture-item .g-action {
+    color: #00d4ffcc;
+  }
+
+  #gesture-name {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 14px;
+    letter-spacing: 6px;
+    color: #00d4ff;
+    pointer-events: none;
+    z-index: 8;
+    opacity: 0;
+    transition: opacity 0.3s;
+    text-shadow: 0 0 20px #00d4ff;
+  }
+
+  .grid-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    z-index: 2;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="grid-overlay"></div>
+  <div class="scanline"></div>
+
+  <div class="corner-bracket tl"></div>
+  <div class="corner-bracket tr"></div>
+  <div class="corner-bracket bl"></div>
+  <div class="corner-bracket br"></div>
+
+  <video id="webcam" autoplay playsinline muted></video>
+  <canvas id="canvas3d"></canvas>
+  <canvas id="overlay-canvas"></canvas>
+
+  <div class="hud" id="hud-top-left">
+    <div class="title">J.A.R.V.I.S</div>
+    <div class="subtitle">HAND INTERFACE v2.0</div>
+  </div>
+
+  <div class="hud" id="hud-top-right">
+    <div class="hud-block">
+      <div class="hud-label">System Status</div>
+      <div class="hud-value"><span class="status-dot inactive" id="status-dot"></span><span id="status-text">OFFLINE</span></div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Hand Detected</div>
+      <div class="hud-value" id="hand-status">—</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Gesture</div>
+      <div class="hud-value" id="gesture-display">—</div>
+    </div>
+  </div>
+
+  <div class="hud" id="hud-bottom-left">
+    <div class="hud-block">
+      <div class="hud-label">Rotation X</div>
+      <div class="hud-value" id="rot-x">0.00°</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Rotation Y</div>
+      <div class="hud-value" id="rot-y">0.00°</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Scale</div>
+      <div class="hud-value" id="scale-val">1.00x</div>
+    </div>
+  </div>
+
+  <div class="hud" id="hud-bottom-right">
+    <div class="hud-block">
+      <div class="hud-label">Fingers</div>
+      <div class="hud-value" id="finger-count">—</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Palm Depth</div>
+      <div class="hud-value" id="palm-depth">—</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Mode</div>
+      <div class="hud-value" id="mode-display">ROTATE</div>
+    </div>
+  </div>
+
+  <div id="gesture-name"></div>
+
+  <div id="start-overlay">
+    <div class="start-title">J.A.R.V.I.S</div>
+    <div class="start-sub">HAND GESTURE INTERFACE SYSTEM</div>
+    <div class="gesture-info">
+      <div class="gesture-item">
+        <div class="g-label">✋ Open Hand</div>
+        <div class="g-action">Rotate 3D Object</div>
+      </div>
+      <div class="gesture-item">
+        <div class="g-label">✌️ Two Fingers</div>
+        <div class="g-action">Scale Object</div>
+      </div>
+      <div class="gesture-item">
+        <div class="g-label">☝️ One Finger</div>
+        <div class="g-action">Change Shape</div>
+      </div>
+      <div class="gesture-item">
+        <div class="g-label">✊ Fist</div>
+        <div class="g-action">Explode Effect</div>
+      </div>
+    </div>
+    <button id="start-btn">INITIALIZE SYSTEM</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+const videoEl = document.getElementById('webcam');
+const overlayCanvas = document.getElementById('overlay-canvas');
+const overlayCtx = overlayCanvas.getContext('2d');
+const startOverlay = document.getElementById('start-overlay');
+const startBtn = document.getElementById('start-btn');
+
+// --- Three.js Setup ---
+const canvas3d = document.getElementById('canvas3d');
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.z = 5;
+
+// Lighting
+const ambientLight = new THREE.AmbientLight(0x001133, 0.5);
+scene.add(ambientLight);
+
+const light1 = new THREE.PointLight(0x00d4ff, 2, 20);
+light1.position.set(5, 5, 5);
+scene.add(light1);
+
+const light2 = new THREE.PointLight(0x0066ff, 1.5, 20);
+light2.position.set(-5, -5, 3);
+scene.add(light2);
+
+const light3 = new THREE.PointLight(0x00ffaa, 1, 10);
+light3.position.set(0, 5, -5);
+scene.add(light3);
+
+// Create main object group
+const mainGroup = new THREE.Group();
+scene.add(mainGroup);
+
+// Particle system for wireframe glow
+function createGlowMaterial() {
+  return new THREE.MeshPhongMaterial({
+    color: 0x00d4ff,
+    emissive: 0x001133,
+    specular: 0x00ffff,
+    shininess: 100,
+    transparent: true,
+    opacity: 0.85,
+    wireframe: false
+  });
+}
+
+function createWireMaterial() {
+  return new THREE.MeshBasicMaterial({
+    color: 0x00d4ff,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.3
+  });
+}
+
+const geometries = [
+  new THREE.IcosahedronGeometry(1.5, 1),
+  new THREE.OctahedronGeometry(1.5, 0),
+  new THREE.TorusKnotGeometry(1, 0.35, 128, 16),
+  new THREE.TorusGeometry(1.2, 0.45, 32, 64),
+  new THREE.DodecahedronGeometry(1.5, 0),
+];
+
+let currentGeoIndex = 0;
+let mainMesh, wireMesh;
+
+function buildMesh(index) {
+  if (mainMesh) mainGroup.remove(mainMesh);
+  if (wireMesh) mainGroup.remove(wireMesh);
+  const geo = geometries[index];
+  mainMesh = new THREE.Mesh(geo, createGlowMaterial());
+  wireMesh = new THREE.Mesh(geo, createWireMaterial());
+  mainGroup.add(mainMesh);
+  mainGroup.add(wireMesh);
+}
+buildMesh(0);
+
+// Particle ring
+const particleCount = 200;
+const particleGeo = new THREE.BufferGeometry();
+const positions = new Float32Array(particleCount * 3);
+for (let i = 0; i < particleCount; i++) {
+  const angle = (i / particleCount) * Math.PI * 2;
+  const r = 2.8 + (Math.random() - 0.5) * 0.6;
+  positions[i * 3] = Math.cos(angle) * r;
+  positions[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
+  positions[i * 3 + 2] = Math.sin(angle) * r;
+}
+particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+const particleMat = new THREE.PointsMaterial({ color: 0x00d4ff, size: 0.04, transparent: true, opacity: 0.6 });
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+// Orbit rings
+function createRing(radius, tube, color, rotX, rotZ) {
+  const geo = new THREE.TorusGeometry(radius, tube, 8, 64);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = rotX;
+  mesh.rotation.z = rotZ;
+  return mesh;
+}
+const ring1 = createRing(2.5, 0.008, 0x00d4ff, Math.PI / 2, 0);
+const ring2 = createRing(2.5, 0.008, 0x0066ff, 0.3, 0.6);
+const ring3 = createRing(2.5, 0.008, 0x00ffaa, 1.1, 1.1);
+scene.add(ring1, ring2, ring3);
+
+// State
+let handPresent = false;
+let gesture = 'none';
+let prevHandX = null, prevHandY = null;
+let targetRotX = 0, targetRotY = 0;
+let currentRotX = 0, currentRotY = 0;
+let targetScale = 1, currentScale = 1;
+let explodeProgress = 0;
+let shapeChangeTimer = 0;
+let gestureHoldTimer = {};
+let mode = 'rotate';
+let autoRotate = true;
+let autoRotateSpeed = 0.003;
+let palmZ = 0;
+
+// Explosion particles
+const explodeParticles = [];
+for (let i = 0; i < 60; i++) {
+  const g = new THREE.SphereGeometry(0.04, 4, 4);
+  const m = new THREE.MeshBasicMaterial({ color: 0x00d4ff, transparent: true, opacity: 0 });
+  const p = new THREE.Mesh(g, m);
+  p.userData.vel = new THREE.Vector3(
+    (Math.random() - 0.5) * 0.15,
+    (Math.random() - 0.5) * 0.15,
+    (Math.random() - 0.5) * 0.15
+  );
+  p.userData.life = 0;
+  scene.add(p);
+  explodeParticles.push(p);
+}
+
+let exploding = false;
+function triggerExplode() {
+  if (exploding) return;
+  exploding = true;
+  explodeParticles.forEach(p => {
+    p.position.set(0, 0, 0);
+    p.userData.life = 1;
+    p.material.opacity = 1;
+  });
+  setTimeout(() => { exploding = false; }, 1200);
+}
+
+// Three.js animation
+let t = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  t += 0.016;
+
+  // Auto rotate when no hand
+  if (autoRotate && !handPresent) {
+    mainGroup.rotation.y += autoRotateSpeed;
+    mainGroup.rotation.x += autoRotateSpeed * 0.4;
+  }
+
+  // Smooth interpolation
+  currentRotX += (targetRotX - currentRotX) * 0.08;
+  currentRotY += (targetRotY - currentRotY) * 0.08;
+  currentScale += (targetScale - currentScale) * 0.1;
+
+  if (handPresent) {
+    mainGroup.rotation.x = currentRotX;
+    mainGroup.rotation.y = currentRotY;
+  }
+
+  mainGroup.scale.setScalar(currentScale);
+
+  // Ring orbits
+  ring1.rotation.z += 0.004;
+  ring2.rotation.y += 0.006;
+  ring3.rotation.x += 0.003;
+
+  // Particle ring spin
+  particles.rotation.y += 0.002;
+
+  // Lights pulse
+  light1.intensity = 2 + Math.sin(t * 1.3) * 0.4;
+  light2.intensity = 1.5 + Math.cos(t * 0.9) * 0.3;
+
+  // Explode particles
+  explodeParticles.forEach(p => {
+    if (p.userData.life > 0) {
+      p.userData.life -= 0.018;
+      p.position.addScaledVector(p.userData.vel, 1);
+      p.material.opacity = p.userData.life;
+      if (p.userData.life <= 0) p.material.opacity = 0;
+    }
+  });
+
+  // Wireframe pulse
+  if (wireMesh) wireMesh.material.opacity = 0.2 + Math.sin(t * 2) * 0.1;
+
+  renderer.render(scene, camera);
+
+  // Update HUD
+  document.getElementById('rot-x').textContent = (currentRotX * 180 / Math.PI).toFixed(1) + '°';
+  document.getElementById('rot-y').textContent = (currentRotY * 180 / Math.PI).toFixed(1) + '°';
+  document.getElementById('scale-val').textContent = currentScale.toFixed(2) + 'x';
+}
+animate();
+
+// Resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  overlayCanvas.width = window.innerWidth;
+  overlayCanvas.height = window.innerHeight;
+});
+
+// --- MediaPipe Hands ---
+function detectGesture(landmarks) {
+  const tip = [4, 8, 12, 16, 20];
+  const pip = [3, 6, 10, 14, 18];
+  const wrist = landmarks[0];
+
+  // Finger extended: tip.y < pip.y (higher on screen = lower y in normalized)
+  let extended = [];
+  // Thumb (special: compare x)
+  extended.push(Math.abs(landmarks[4].x - landmarks[0].x) > 0.08);
+  for (let i = 1; i < 5; i++) {
+    extended.push(landmarks[tip[i]].y < landmarks[pip[i]].y - 0.02);
+  }
+
+  const count = extended.filter(Boolean).length;
+
+  if (count === 0) return 'fist';
+  if (count >= 4) return 'open';
+  if (count === 2 && extended[1] && extended[2]) return 'peace';
+  if (count === 1 && extended[1]) return 'point';
+  return 'other';
+}
+
+function getPalmCenter(landmarks) {
+  const indices = [0, 1, 5, 9, 13, 17];
+  let x = 0, y = 0, z = 0;
+  indices.forEach(i => { x += landmarks[i].x; y += landmarks[i].y; z += landmarks[i].z; });
+  return { x: x / indices.length, y: y / indices.length, z: z / indices.length };
+}
+
+function getFingerCount(landmarks) {
+  const tip = [4, 8, 12, 16, 20];
+  const pip = [3, 6, 10, 14, 18];
+  let count = 0;
+  count += Math.abs(landmarks[4].x - landmarks[0].x) > 0.08 ? 1 : 0;
+  for (let i = 1; i < 5; i++) {
+    if (landmarks[tip[i]].y < landmarks[pip[i]].y - 0.02) count++;
+  }
+  return count;
+}
+
+let gestureFlashEl = document.getElementById('gesture-name');
+let lastGestureLabel = '';
+function showGestureFlash(label) {
+  if (label === lastGestureLabel) return;
+  lastGestureLabel = label;
+  gestureFlashEl.textContent = label;
+  gestureFlashEl.style.opacity = '1';
+  clearTimeout(gestureFlashEl._timer);
+  gestureFlashEl._timer = setTimeout(() => {
+    gestureFlashEl.style.opacity = '0';
+  }, 1200);
+}
+
+let prevGesture = 'none';
+let gestureStartTime = 0;
+
+function onHandResults(results) {
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    handPresent = true;
+    autoRotate = false;
+    document.getElementById('hand-status').textContent = 'DETECTED';
+    document.getElementById('status-dot').classList.remove('inactive');
+    document.getElementById('status-text').textContent = 'ONLINE';
+
+    const landmarks = results.multiHandLandmarks[0];
+    const fingerCount = getFingerCount(landmarks);
+    document.getElementById('finger-count').textContent = fingerCount + ' / 5';
+
+    // Draw hand skeleton
+    const w = overlayCanvas.width, h = overlayCanvas.height;
+    const connections = window.HAND_CONNECTIONS;
+
+    // Draw connections
+    overlayCtx.strokeStyle = 'rgba(0,212,255,0.5)';
+    overlayCtx.lineWidth = 1.5;
+    if (connections) {
+      connections.forEach(([a, b]) => {
+        const pa = landmarks[a], pb = landmarks[b];
+        overlayCtx.beginPath();
+        overlayCtx.moveTo(pa.x * w, pa.y * h);
+        overlayCtx.lineTo(pb.x * w, pb.y * h);
+        overlayCtx.stroke();
+      });
+    }
+
+    // Draw joints
+    landmarks.forEach((lm, i) => {
+      const isFingerTip = [4, 8, 12, 16, 20].includes(i);
+      overlayCtx.beginPath();
+      overlayCtx.arc(lm.x * w, lm.y * h, isFingerTip ? 5 : 3, 0, Math.PI * 2);
+      overlayCtx.fillStyle = isFingerTip ? 'rgba(0,255,200,0.9)' : 'rgba(0,212,255,0.7)';
+      overlayCtx.fill();
+
+      if (isFingerTip) {
+        overlayCtx.beginPath();
+        overlayCtx.arc(lm.x * w, lm.y * h, 10, 0, Math.PI * 2);
+        overlayCtx.strokeStyle = 'rgba(0,255,200,0.3)';
+        overlayCtx.lineWidth = 1;
+        overlayCtx.stroke();
+      }
+    });
+
+    // Palm center marker
+    const palm = getPalmCenter(landmarks);
+    overlayCtx.beginPath();
+    overlayCtx.arc(palm.x * w, palm.y * h, 14, 0, Math.PI * 2);
+    overlayCtx.strokeStyle = 'rgba(0,212,255,0.4)';
+    overlayCtx.lineWidth = 1;
+    overlayCtx.stroke();
+    overlayCtx.beginPath();
+    overlayCtx.arc(palm.x * w, palm.y * h, 4, 0, Math.PI * 2);
+    overlayCtx.fillStyle = 'rgba(0,212,255,0.8)';
+    overlayCtx.fill();
+
+    palmZ = palm.z;
+    document.getElementById('palm-depth').textContent = (palm.z * -100).toFixed(1) + ' cm';
+
+    gesture = detectGesture(landmarks);
+    document.getElementById('gesture-display').textContent = gesture.toUpperCase();
+
+    // Gesture logic
+    if (gesture === 'open') {
+      mode = 'rotate';
+      document.getElementById('mode-display').textContent = 'ROTATE';
+      showGestureFlash('✋ ROTATE MODE');
+
+      if (prevHandX !== null) {
+        const dx = palm.x - prevHandX;
+        const dy = palm.y - prevHandY;
+        targetRotY += dx * 6;
+        targetRotX += dy * 6;
+      }
+      prevHandX = palm.x;
+      prevHandY = palm.y;
+
+    } else if (gesture === 'peace') {
+      mode = 'scale';
+      document.getElementById('mode-display').textContent = 'SCALE';
+      showGestureFlash('✌️ SCALE MODE');
+
+      const idx8 = landmarks[8], idx12 = landmarks[12];
+      const dist = Math.hypot(idx8.x - idx12.x, idx8.y - idx12.y);
+      targetScale = 0.5 + dist * 8;
+      prevHandX = palm.x;
+      prevHandY = palm.y;
+
+    } else if (gesture === 'point') {
+      mode = 'shape';
+      document.getElementById('mode-display').textContent = 'SHAPE';
+      showGestureFlash('☝️ CHANGE SHAPE');
+
+      if (prevGesture !== 'point') {
+        currentGeoIndex = (currentGeoIndex + 1) % geometries.length;
+        buildMesh(currentGeoIndex);
+      }
+      prevHandX = null;
+
+    } else if (gesture === 'fist') {
+      mode = 'explode';
+      document.getElementById('mode-display').textContent = 'EXPLODE';
+      showGestureFlash('✊ EXPLODE!');
+
+      if (prevGesture !== 'fist') {
+        triggerExplode();
+      }
+      prevHandX = null;
+
+    } else {
+      prevHandX = palm.x;
+      prevHandY = palm.y;
+    }
+
+    prevGesture = gesture;
+
+  } else {
+    handPresent = false;
+    autoRotate = true;
+    prevHandX = null;
+    prevHandY = null;
+    document.getElementById('hand-status').textContent = 'NOT DETECTED';
+    document.getElementById('finger-count').textContent = '—';
+    document.getElementById('palm-depth').textContent = '—';
+    document.getElementById('gesture-display').textContent = '—';
+    document.getElementById('mode-display').textContent = 'AUTO';
+  }
+}
+
+// Start system
+startBtn.addEventListener('click', async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+    videoEl.srcObject = stream;
+    videoEl.style.display = 'block';
+
+    overlayCanvas.width = window.innerWidth;
+    overlayCanvas.height = window.innerHeight;
+
+    startOverlay.style.transition = 'opacity 0.6s';
+    startOverlay.style.opacity = '0';
+    setTimeout(() => { startOverlay.style.display = 'none'; }, 600);
+
+    document.getElementById('status-text').textContent = 'LOADING...';
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.6
+    });
+
+    hands.onResults(onHandResults);
+
+    const cam = new Camera(videoEl, {
+      onFrame: async () => { await hands.send({ image: videoEl }); },
+      width: 1280,
+      height: 720
+    });
+
+    cam.start();
+    document.getElementById('status-text').textContent = 'ONLINE';
+    document.getElementById('status-dot').classList.remove('inactive');
+
+  } catch (err) {
+    console.error(err);
+    startBtn.textContent = 'CAMERA ACCESS DENIED';
+    startBtn.style.borderColor = '#ff4444';
+    startBtn.style.color = '#ff4444';
+  }
+});
+</script>
+</body>
+</html>
